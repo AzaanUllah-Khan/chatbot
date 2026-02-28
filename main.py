@@ -1,38 +1,28 @@
-from fastapi import FastAPI
-from pydantic import BaseModel
-from openai import OpenAI
-from dotenv import load_dotenv
-import os
+import chainlit as cl
+from google import genai
 
-load_dotenv()
+# Initialize Gemini API client
+client = genai.Client()
 
-app = FastAPI()
+@cl.on_chat_start
+async def start_chat():
+    await cl.Message(content="👋 Hi! Ask me anything and I'll answer.").send()
 
-client = OpenAI(api_key=os.getenv("OPENAI_API_KEY"))
+@cl.on_message
+async def handle_message(message: cl.Message):
+    user_question = message.content
 
-history = [
-    {"role": "system", "content": "You are a helpful assistant."}
-]
-
-
-class ChatRequest(BaseModel):
-    message: str
-
-
-def ask_llm(msg: str):
-    history.append({"role": "user", "content": msg})
-
-    res = client.chat.completions.create(
-        model="gpt-4o-mini",
-        messages=history
+    # Async call to Gemini API
+    response = await client.chat.completions.create(
+        model="gemini-1.5",
+        messages=[
+            {"role": "system", "content": "You are a helpful assistant."},
+            {"role": "user", "content": user_question}
+        ]
     )
 
-    reply = res.choices[0].message.content
-    history.append({"role": "assistant", "content": reply})
+    # Extract the answer
+    answer = response.choices[0].message.content
 
-    return reply
-
-
-@app.post("/chat")
-def chat(req: ChatRequest):
-    return {"reply": ask_llm(req.message)}
+    # Send the response back
+    await cl.Message(content=answer).send()
